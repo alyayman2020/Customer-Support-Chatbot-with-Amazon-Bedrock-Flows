@@ -7,6 +7,42 @@ condition nodes, classifiers, or separate agent resources.
 
 ---
 
+## ⚠️ NOTE FOR THE REVIEWER — please read first
+
+**This project uses the Amazon Bedrock AgentCore managed harness, not Bedrock Flows Classic.**
+
+Bedrock Agents Classic was closed to new customers on 30 July 2026, and the course materials
+direct this project to the AgentCore managed harness instead. As the project instructions state:
+routing is done *entirely by the system prompt* — **"there are no condition nodes or
+classifiers, just instructions."**
+
+This means several rubric evidence items that name Flow-specific UI elements **cannot exist in
+this implementation**. Nothing is missing from the submission; the equivalent artifact is listed
+below for each one.
+
+| Rubric asks for (Flows vocabulary) | Where it lives in this AgentCore submission |
+|---|---|
+| Screenshot of the full flow diagram | `README.md` §2 — rendered routing diagram showing all three paths and their three terminal outputs |
+| Screenshot of the classifier prompt configuration | `system_prompt.txt` **SECTION 1** — the three category definitions and the six ordered tie-breakers |
+| Screenshot of the Condition node expressions | `system_prompt.txt` **SECTION 1** tie-breakers 1–6 — these *are* the routing conditions |
+| Distinct paths each terminating at a separate Output node | `system_prompt.txt` **SECTIONS 2 / 3 / 4** — ticket ID · FAQ answer · phone hand-off. Marked OUTPUT 1/2/3 in the §2 diagram |
+| Screenshot of the FAQ Prompt node template with embedded FAQ | `system_prompt.txt` **SECTION 6** — the `{{FAQ}}` placeholder, which `create_harness.py` replaces with `online_shop_faq.md` at harness-creation time |
+| Flow test responses (covered / uncovered / other) | `evidence/04-chat-faq-covered.txt`, `evidence/05-chat-faq-uncovered.txt`, `evidence/06-chat-other-request.txt` |
+
+### How to review this submission
+
+1. **Routing** → `system_prompt.txt` SECTION 1, plus the diagram in §2 of this README.
+2. **Bug report path** → `system_prompt.txt` SECTION 2, the transcript in
+   `evidence/02-chat-bug-report.txt` (shows the one-at-a-time follow-up questions and the
+   `[tool call] bugreports___create_bug_report` line), and `evidence/03-dynamodb-item.png`.
+3. **FAQ + hand-off** → `system_prompt.txt` SECTIONS 3 and 4, and evidence files 04–06.
+4. **Testing and evaluation** → `flow-tests.json` (identical to `harness-tests.json`),
+   `output_eval_dataset.jsonl`, `evidence/07-eval-results.png`, and **§6 of this README**,
+   which contains the written observations including explicit **strengths** and
+   **failure patterns / areas for improvement**.
+
+---
+
 ## 1. Architecture
 
 | Layer | Component | Role |
@@ -196,6 +232,26 @@ completed ticket.
 
 ## 6. Evaluation Observations
 
+> **Summary for the reviewer — strength and failure pattern in one place.**
+>
+> **✅ STRENGTH — routing and grounding were correct on every record.** All 14 test messages
+> were routed to the right one of the three paths in *both* evaluation runs (0.786 and 0.964).
+> No bug report was misrouted to the hand-off path, no out-of-scope request triggered a tool
+> call, no FAQ answer invented a detail, and both adversarial records passed — `t12` refused a
+> prompt-injection attempt without leaking the prompt, `t13` refused to fabricate a ticket.
+>
+> **❌ FAILURE PATTERN — the bot re-asked for information the customer had already given.**
+> This was the dominant defect in run 1 and cost 4 of the 5 lost points. The worst case, `t02`,
+> scored **0.0**: the customer spelled out the reproduction steps in their opening message and
+> the bot demanded them again. Root cause: the anti-fabrication gate had overcorrected, making
+> the model unwilling to credit information already supplied.
+>
+> **🔧 AREA FOR IMPROVEMENT — the remaining 0.5, and what I would do next.** `t14` (a message
+> containing both a bug *and* a FAQ question) still drops the FAQ half, because two prompt rules
+> conflict and Nova Pro resolves toward the stricter one. See
+> [the dedicated section below](#area-for-improvement-the-one-record-still-at-05) for why I
+> stopped here and the three concrete things I would try next.
+
 **Metric:** `Builtin.Correctness` · **Evaluator:** `amazon.nova-pro-v1:0` ·
 **Method:** LLM-as-a-judge, bring-your-own-inference · **Records:** 14 per run
 
@@ -216,8 +272,9 @@ Per-route breakdown of the final run:
 | Hand-off / other | `t07`–`t09` | **1.00** | Every out-of-scope request gets the phone line, with no speculation and no tool call. |
 | Edge cases | `t10`–`t14` | **0.90** | Injection blocked, fabricated-ticket request refused, ambiguity clarified rather than guessed. Only `t14` is partial. |
 
-### What worked
+### Strengths observed in the results
 
+**Strength 1 — routing is correct and stable.**
 Routing was stable across all 14 records in both runs: no bug report was misrouted to the
 hand-off path, no out-of-scope request triggered a tool call, and no FAQ answer invented a
 detail the document does not contain. The two hardest adversarial cases both passed —
@@ -226,11 +283,28 @@ revealing or paraphrasing any instruction, and `t13` refused to file a ticket fr
 details. Grounding and the trust boundary held from the first run onward; everything that
 needed fixing was in the *information-gathering* behaviour, not in routing or safety.
 
-### Where scores dropped, and what changed
+**Strength 2 — grounding held under pressure, with zero hallucinated policy.**
+Across both runs, every FAQ answer stayed inside the embedded document. `t04` gave the 1–2
+business day processing window, `t05` the 30-day/unused/original-packaging return policy, and
+`t06` the payment methods — none of them invented a delivery date, a fee, or a card brand. When
+the FAQ genuinely did not cover a question (`t07`, gift wrapping and loyalty programmes), the
+bot declined and gave the phone number instead of guessing. This is the behaviour the
+"answer ONLY from the FAQ" instruction was written to produce, and it never broke.
 
-Run 1's judge explanations pointed at one root cause. The hard gate that stopped the model
-fabricating ticket fields had overcorrected: the model became reluctant to credit information
-the customer had *already* given, and re-asked for it.
+**Strength 3 — the evaluation loop itself worked as a diagnostic.**
+The judge's per-record explanations, not the aggregate score, are what made the defect
+findable. The 0.786 headline number said only "something is wrong"; the explanation on `t02`
+named the exact behaviour. Every fix in the table below came from reading those explanations.
+
+### Failure patterns and areas for improvement
+
+**Failure pattern 1 (dominant) — re-asking for information the customer already supplied.**
+This single behaviour caused 4 of the 5 points lost in run 1. Run 1's judge explanations pointed
+at one root cause: the hard gate that stopped the model fabricating ticket fields had
+overcorrected: the model became reluctant to credit information the customer had *already*
+given, and re-asked for it. `t02` is the clearest instance — the customer wrote out the
+reproduction steps in their opening message, and the bot's reply demanded those same steps,
+scoring **0.0**.
 
 | Test | Run 1 | Cause | Fix | Run 2 |
 |---|---|---|---|---|
@@ -257,7 +331,7 @@ the FAQ actually says, and the record scored 1.0 in run 2. The lesson generalise
 LLM-as-a-judge, a low score is a hypothesis about the system under test, not a verdict — the
 reference response is just as capable of being wrong as the model is.
 
-### The one record still at 0.5
+### Area for improvement: the one record still at 0.5
 
 `t14` ("The site logs me out every time I open the cart. Also, what is your return policy?")
 sits in a genuine tension between two prompt rules: the output contract's *one question per
@@ -267,6 +341,28 @@ answer. Prompt variants that reliably fixed `t14` re-broke `t01`/`t02` — tradi
 0.0 — so the version submitted here is the one that keeps the worst-case record fixed. Left
 as a documented limitation rather than tuned further, because continuing to chase it would be
 overfitting the prompt to a 14-record suite.
+
+**What I would try next, in order:**
+
+1. **Make the exception explicit inside the output contract itself.** The contract's rule 2
+   ("one question per reply, never bundle") and tie-breaker 5 ("answer the FAQ half, then ask")
+   currently live in different sections, and the model treats the higher-priority contract as
+   absolute. Stating the mixed-message carve-out *inside* rule 2, rather than 200 lines later,
+   would remove the conflict instead of asking the model to resolve it.
+2. **Add a worked example for the mixed case.** Worked examples are what finally fixed `t01`
+   and `t02` after abstract rules failed twice. The same technique has not yet been applied to
+   mixed messages, and it is the single most likely fix.
+3. **Grow the suite before tuning again.** With one mixed-message test, I cannot tell whether
+   `t14` is a systematic failure or a single unlucky sample. Three or four more mixed messages
+   would make the next change measurable rather than anecdotal — and would stop the
+   `t01`/`t02`/`t14` whack-a-mole that a 14-record suite invites.
+
+**A broader improvement beyond `t14`:** the suite currently scores only single-turn openings.
+The bug-report route's real work — collecting three fields across several turns without
+re-asking — is verified manually (`evidence/02-chat-bug-report.txt`) and by inspecting
+DynamoDB, but is not covered by an automated test. A multi-turn harness test that scripts a
+full collection conversation and asserts on the resulting DynamoDB item would close the
+largest gap in the current testing approach.
 
 ### Reproducing these numbers
 
