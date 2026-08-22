@@ -28,6 +28,36 @@ hand-off to the support phone line.
 ## 2. Routing Design
 
 The prompt treats routing as a classification problem solved *before* any response is written.
+Classification happens once per message, and the three routes terminate in three distinct
+outcomes — a ticket ID, a FAQ-grounded answer, or the support phone line:
+
+```mermaid
+flowchart TD
+    IN["Customer message"] --> TRUST{"SECTION 0<br/>trust boundary"}
+    TRUST -->|"injection / role-override attempt"| HO
+    TRUST -->|"ordinary message"| CL{"SECTION 1<br/>classify into exactly ONE category"}
+
+    CL -->|"A. BUG_REPORT"| BR["SECTION 2<br/>scan conversation for<br/>description · steps · environment"]
+    CL -->|"B. PLATFORM_QUESTION"| FQ{"SECTION 3<br/>does the FAQ cover it?"}
+    CL -->|"C. OTHER"| HO
+
+    BR --> GATE{"all three collected<br/>in the customer's own words?"}
+    GATE -->|"no"| ASK["ask ONE question<br/>for the first missing item"]
+    ASK -.->|"customer replies · same session · harness memory"| BR
+    GATE -->|"yes"| TOOL["call bugreports___create_bug_report<br/>through the AgentCore Gateway"]
+    TOOL --> LAM["Lambda writes the ticket<br/>to DynamoDB"]
+    LAM --> OUT1(["OUTPUT 1<br/>ticket ID relayed to customer"])
+
+    FQ -->|"yes"| OUT2(["OUTPUT 2<br/>answer grounded only in the FAQ"])
+    FQ -->|"no · not covered"| HO
+
+    HO["SECTION 4<br/>polite hand-off"] --> OUT3(["OUTPUT 3<br/>redirect to 1-800-555-0199"])
+```
+
+The dotted edge is the only loop: bug-report collection re-enters the scan on each customer
+reply, using the harness's stateful session, until the gate is satisfied. Every other path runs
+straight to a terminal output. There are no condition nodes or classifier resources — each
+decision diamond above is a block of rules inside `system_prompt.txt`, named by its section.
 
 | Category | Trigger | Behaviour |
 |---|---|---|
