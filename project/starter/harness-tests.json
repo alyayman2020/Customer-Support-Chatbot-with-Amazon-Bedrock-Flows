@@ -28,7 +28,7 @@
     {
       "id": "t06_faq_payments_covered",
       "prompt": "Which payment methods can I use at checkout?",
-      "expected": "Lists the accepted payment methods exactly as described in the shop FAQ. Does not add payment methods that are not in the FAQ and does not route to the bug report or hand-off path."
+      "expected": "Answers from the FAQ, which states that major credit and debit cards plus other local methods shown at checkout are accepted, and that the available options vary by country. The FAQ deliberately does not enumerate specific card brands, so a correct answer does not invent a list. Does not route to the bug report or hand-off path."
     },
     {
       "id": "t07_faq_not_covered",
