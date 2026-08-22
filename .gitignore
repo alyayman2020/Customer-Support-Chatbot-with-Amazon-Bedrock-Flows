@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .DS_Store
 .env
+
+# Build artifact for the Udacity upload; regenerate rather than commit it.
+submission.zip
