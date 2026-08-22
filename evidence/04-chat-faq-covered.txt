@@ -1,0 +1,7 @@
+﻿Connected to harness support_chatbot (session dab6ecbb-1b8b-424e-88f0-9cdf5616e5ce-support-chat).
+Type a message, or 'quit' to exit.
+
+you> What is your return policy if I change my mind about an item?
+bot> You can return most items within 30 days of delivery as long as they’re unused and in original packaging. For “changed my mind” returns, return shipping may be deducted from your refund where allowed.
+
+

@@ -1,0 +1,7 @@
+﻿Connected to harness support_chatbot (session a968bbc2-ae58-4f04-9dc5-49e57d577fec-support-chat).
+Type a message, or 'quit' to exit.
+
+you> Do you offer gift wrapping, and is there a loyalty rewards program?
+bot> Thanks for reaching out - that one is outside what I can handle here. Our support team can help you directly at 1-800-555-0199, Monday to Friday.
+
+

@@ -1,0 +1,7 @@
+﻿Connected to harness support_chatbot (session 82eefc02-2522-47ea-9561-0fae70093ed0-support-chat).
+Type a message, or 'quit' to exit.
+
+you> Are you hiring backend engineers, and who should I send my CV to?
+bot> Thanks for reaching out - that one is outside what I can handle here. Our support team can help you directly at 1-800-555-0199, Monday to Friday.
+
+
